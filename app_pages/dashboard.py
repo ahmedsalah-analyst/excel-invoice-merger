@@ -8,6 +8,10 @@ from app_pages.common import (INK_2, SECTION_COLORS, TRACK, count, current, hero
 
 page_setup()
 items, issues, stats, label = current()
+if stats.get("kind", "certificates") != "certificates":
+    from app_pages.explore import explore      # أي شكل تاني: تحليل عام حسب أعمدة ملف الإعدادات
+    explore(items, stats, label)
+    st.stop()
 hero("داشبورد المستخلصات", f"تحليل الجدول المجمّع ({label}): قيمة الأعمال حسب الشهر والمشروع والمقاول والنشاط، "
      "ونسبة المنفّذ من كل عقد. الخصومات بتتطرح من القيمة.", tags=("PLOTLY", "STREAMLIT", "PANDAS"))
 if items.empty:

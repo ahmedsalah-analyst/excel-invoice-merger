@@ -77,7 +77,7 @@ def test_taxes(messy):
 def test_quality_report(messy):
     issues = messy[2].issues
     text = " | ".join(issues["التفاصيل"])
-    assert "شيت فاضي" in text and "مش شيت مستخلص" in text
+    assert "شيت فاضي" in text and "مش شيت «مستخلصات مقاولي الباطن»" in text
     assert "999999 مش موجود في ملف المقاولين" in text
     assert "اتجاب من الاسم" in text
     for fix in ("أرقام عربي", "رقم مكتوب كنص", "تاريخ مكتوب كنص", "تاريخ مكتوب كرقم"):
@@ -97,6 +97,6 @@ def test_excel_output_and_cli(messy, tmp_path):
     ws = openpyxl.load_workbook(out).active
     assert [c.value for c in ws[1]] == schema.COLUMNS and ws.sheet_view.rightToLeft and ws.max_row == len(truth) + 1
     out2, rep = tmp_path / "cli.xlsx", tmp_path / "issues.xlsx"
-    assert cli([str(d / "المستخلصات"), "-c", str(d / "المقاولين.xlsx"), "-o", str(out2), "--issues", str(rep)]) == 0
+    assert cli([str(d / "المستخلصات"), "-r", str(d / "المقاولين.xlsx"), "-o", str(out2), "--issues", str(rep)]) == 0
     assert out2.exists() and rep.exists()
     assert cli([str(tmp_path / "missing")]) == 2

@@ -14,12 +14,11 @@ import plotly.graph_objects as go
 import streamlit as st
 
 from invoice_merger import merge_folder, write_excel
+from invoice_merger.profile import DEFAULT_PROFILE, PROFILES_DIR, Profile, available, load
 
 ROOT = Path(__file__).resolve().parent.parent
-SAMPLE = ROOT / "sample_data"
-SAMPLE_FOLDER = SAMPLE / "المستخلصات"
-SAMPLE_CONTRACTORS = SAMPLE / "المقاولين.xlsx"
 MAX_UPLOAD_MB = 50
+DEFAULT_SPEC = str(PROFILES_DIR / f"{DEFAULT_PROFILE}.toml")
 
 # ── الألوان (مختبرة لعمى الألوان: ΔE ≥ 9 بين الأقسام) ──
 SECTION_COLORS = {"الاعمال التعاقدية": "#2a78d6", "الاعمال الاضافية": "#eb6834", "الخصومات": "#1baf7a"}
@@ -38,6 +37,7 @@ html, body, .stApp, .stMarkdown, button, input, textarea, select, [data-testid="
 [data-testid="stSidebar"][data-collapsed="true"] { display: none !important; }   /* من اليمين للشمال: المقفولة ماتبانش فوق الصفحة */
 [data-testid="stMarkdownContainer"], [data-testid="stCaptionContainer"], label, .stAlert { text-align: right; }
 [data-testid="stMetricValue"] { font-weight: 700; }
+[data-testid="stCode"], [data-testid="stCode"] pre { direction: ltr; text-align: left; }   /* الكود دايماً من الشمال لليمين */
 [data-testid="stMetricLabel"] p { color: #52514e; }
 .block-container { padding-top: 2.2rem; max-width: 1240px; }
 .hero { border-radius: 18px; padding: 26px 28px; color: #fff; margin-bottom: 18px;
@@ -88,39 +88,59 @@ def count(v: int) -> str:
     return f"{v:,}"
 
 
+# ── ملفات الإعدادات والبيانات التجريبية ──
+def profiles() -> dict:
+    """{الاسم: المسار} لملفات الإعدادات الجاهزة — المستخلصات الأول."""
+    found = available()
+    first = {n: path for n, path in found.items() if Path(path).stem == DEFAULT_PROFILE}
+    return {**first, **{n: path for n, path in found.items() if n not in first}}
+
+
+def sample_paths(p: Profile):
+    """(فولدر البيانات التجريبية، الملف المرجعي) لملف الإعدادات ده، أو (None, None)."""
+    folder = ROOT / p.sample if p.sample else None
+    ref = ROOT / p.reference if p.reference else None
+    if folder is None or not folder.is_dir():
+        return None, None
+    return folder, (ref if ref and ref.exists() else None)
+
+
 # ── تشغيل الدمج ──
 @st.cache_data(show_spinner=False)
-def sample_result():
-    t = time.perf_counter()
-    res = merge_folder(SAMPLE_FOLDER, SAMPLE_CONTRACTORS)
-    return res.items, res.issues, res.stats, time.perf_counter() - t
+def sample_result(spec: str = DEFAULT_SPEC):
+    p = load(spec)
+    folder, ref = sample_paths(p)
+    res = merge_folder(folder, ref, p)
+    res.stats["profile_spec"] = spec
+    return res.items, res.issues, res.stats
 
 
 def current():
-    """(items, issues, stats, المصدر) — آخر دمج اتعمل في الجلسة، وإلا العيّنة التجريبية."""
+    """(items, issues, stats, المصدر) — آخر دمج اتعمل في الجلسة، وإلا عيّنة المستخلصات التجريبية."""
     if "result" in st.session_state:
         return st.session_state["result"]
-    items, issues, stats, secs = sample_result()
-    return items, issues, stats, "البيانات التجريبية"
+    items, issues, stats = sample_result()
+    return items, issues, stats, "البيانات التجريبية — مستخلصات"
 
 
-def run_merge(folder: Path, contractors: Path | None, label: str):
+def run_merge(folder: Path, reference: Path | None, label: str, spec: str = DEFAULT_SPEC):
     bar = st.progress(0.0, text="بنجهّز…")
     t = time.perf_counter()
 
     def progress(i, n, rel):
         bar.progress(i / n, text=f"ملف {i} من {n}: {Path(rel).name[:70]}")
 
-    res = merge_folder(folder, contractors, progress=progress)
+    res = merge_folder(folder, reference, load(spec), progress=progress)
     secs = time.perf_counter() - t
     bar.empty()
     res.stats["seconds"] = round(secs, 1)
+    res.stats["profile_spec"] = spec
     st.session_state["result"] = (res.items, res.issues, res.stats, label)
     return res, secs
 
 
 def unpack_upload(zip_file, contractors_file):
-    """يفك الـ zip في فولدر مؤقت (ملفات Excel بس، من غير مسارات خطر) — يرجّع (فولدر، ملف المقاولين، tmp)."""
+    """يفك الـ zip في فولدر مؤقت (ملفات Excel بس، من غير مسارات خطر) — يرجّع (فولدر، الملف المرجعي، tmp)."""
     tmp = Path(tempfile.mkdtemp(prefix="merge_"))
     with zipfile.ZipFile(zip_file) as z:
         total = 0
