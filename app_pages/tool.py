@@ -8,7 +8,7 @@ import pandas as pd
 import streamlit as st
 
 from app_pages.common import (SAMPLE_CONTRACTORS, SAMPLE_FOLDER, count, excel_bytes, hero, issues_bytes,
-                              page_setup, run_merge, unpack_upload)
+                              page_setup, rtl, run_merge, unpack_upload)
 
 page_setup()
 hero("دمج فواتير Excel",
@@ -116,8 +116,8 @@ if st.session_state.get("raw_root") and len(items):
         left.dataframe(raw_sheet(str(Path(st.session_state["raw_root"]) / f), s), height=420, hide_index=True)
         rows = items[items["مكان الملف"].str.startswith(pick + " (")]
         right.caption(f"اتحوّل لـ {len(rows)} سطر بنفس أعمدة الجدول")
-        right.dataframe(rows[["القسم", "اسم العنصر", "بيان الاعمال", "الوحدة", "الكميات - إجمالية",
-                              "نسبة الانجاز - إجمالية", "الإجمالي - حالية"]], height=420, hide_index=True)
+        right.dataframe(rtl(rows[["القسم", "اسم العنصر", "بيان الاعمال", "الوحدة", "الكميات - إجمالية",
+                                  "نسبة الانجاز - إجمالية", "الإجمالي - حالية"]]), height=420, hide_index=True)
 
 st.markdown("**الجدول كامل** — نفس الـ 41 عمود، وعمود «مكان الملف» بيقول كل سطر جاي منين")
 st.dataframe(items, height=440, hide_index=True,

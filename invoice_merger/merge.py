@@ -164,7 +164,7 @@ def merge_folder(root, contractors_file=None, progress=None) -> MergeResult:
 def _contractor(h, contractors, place, issues):
     code, name = h.get("contractor_code"), h.get("contractor")
     if code is None and name and contractors:
-        code, sc = best_match(name, contractors)
+        code, _score = best_match(name, contractors)
         if code is not None:
             issues.add(FIXED, place, f"كود المقاول مش مكتوب — اتجاب من الاسم «{name}» ({code})")
     if code is None:

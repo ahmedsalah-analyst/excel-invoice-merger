@@ -14,7 +14,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 
 from . import clean, schema
-from .text import clean_text, matches, normalize, score, starts_like
+from .text import clean_text, matches, score, starts_like
 
 MAX_COLS = 30
 HEADER_SCAN_ROWS = 25
@@ -154,7 +154,7 @@ def _read_footer(grid, start: int, res: SheetResult):
             if not _is_text(v):
                 continue
             if matches(v, *schema.WHT_LABEL):
-                n, fix = clean.to_number(_value_right_of(row, c))
+                n, _fix = clean.to_number(_value_right_of(row, c))
                 if n is not None:
                     res.wht_rate = n / 100 if n > 1 else n
             elif matches(v, *schema.TAX_NOTE_LABEL):
