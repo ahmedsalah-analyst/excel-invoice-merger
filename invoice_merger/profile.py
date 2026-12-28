@@ -7,10 +7,12 @@
   [[sections]] / [groups]   أقسام الجدول وسطور العناوين جوّاه (اختياري)
   [footer]    خانات تحت الجدول (اختياري)
   [link]      ربط بملف مرجعي بكود أو باسم (اختياري)
+  [checks]    فحوصات (اختياري): رقم المستند المتكرر، والإجمالي اللي مش بيساوي مجموع البنود
 والأداة مش محتاجة أي تعديل في الكود عشان تقرا شكل جديد — ملف إعدادات جديد وخلاص.
 """
 from __future__ import annotations
 
+import re
 import tomllib
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -31,6 +33,7 @@ class Field:
     type: str = "text"
     column: str | None = None          # None = بيتقرا بس ومش بيطلع في الناتج
     required: bool = False
+    cell: str | None = None            # مكان القيمة في النموذج (مثلاً "C4") — لو الكلمة ماتلقتش
 
 
 @dataclass(frozen=True)
@@ -58,6 +61,7 @@ class Profile:
     groups: dict | None = None                        # {split, columns, default}
     footer: dict = field(default_factory=dict)
     link: dict | None = None
+    checks: dict = field(default_factory=dict)        # {doc_no, total, line_total}
     postprocess: str | None = None
     sample: str | None = None
     reference: str | None = None
@@ -92,6 +96,9 @@ class Profile:
         return out
 
 
+_CELL = re.compile(r"^[A-Z]{1,3}[1-9]\d*$")
+
+
 def _labels(value, where) -> tuple:
     if isinstance(value, str):
         value = [value]
@@ -111,7 +118,12 @@ def _field(key, spec, where) -> Field:
     column = spec.get("column", key if spec.get("output", True) else None)
     if spec.get("output") is False:
         column = None
-    return Field(key, _labels(spec.get("labels"), where), kind, column, bool(spec.get("required", False)))
+    cell = spec.get("cell")
+    if cell is not None:
+        cell = str(cell).strip().upper()
+        if not _CELL.match(cell):
+            raise ProfileError(f"{where}: «cell» لازم يبقى مكان خانة زي \"C4\"")
+    return Field(key, _labels(spec.get("labels"), where), kind, column, bool(spec.get("required", False)), cell)
 
 
 def _fields(table, where) -> dict:
@@ -176,6 +188,22 @@ def parse(data: dict, source: str = "") -> Profile:
                   "key_column": _labels(link["key_column"], "link.key_column"),
                   "name_column": _labels(link["name_column"], "link.name_column"),
                   "by_name": link.get("by_name"), "column": link.get("column")}
+    checks = data.get("checks") or {}
+    for k, where_ok, what in (("doc_no", p.header, "خانات الرأس"), ("total", {**p.header, **p.footer}, "خانات الرأس أو الذيل"),
+                              ("line_total", p.columns, "أعمدة الجدول")):
+        if checks.get(k) is not None:
+            if checks[k] not in where_ok:
+                raise ProfileError(f"checks.{k}: «{checks[k]}» مش من {what}")
+            p.checks[k] = checks[k]
+    plus = checks.get("plus") or []
+    plus = [plus] if isinstance(plus, str) else list(plus)
+    for k in plus:
+        if k not in p.header and k not in p.footer:
+            raise ProfileError(f"checks.plus: «{k}» مش من خانات الرأس أو الذيل")
+    if plus:
+        p.checks["plus"] = tuple(plus)
+    if ("total" in p.checks) != ("line_total" in p.checks):
+        raise ProfileError("checks: «total» و«line_total» لازم يتكتبوا مع بعض (الإجمالي وعمود قيمة الصنف)")
     return p
 
 

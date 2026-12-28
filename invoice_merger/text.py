@@ -36,12 +36,18 @@ def clean_text(value) -> str | None:
     return s or None
 
 
+_AL = re.compile(r"(^| )ال(?=\S{2})")
+
+
 def score(a, b) -> float:
-    """درجة تشابه 0–100 بين نصين بعد التطبيع."""
+    """درجة تشابه 0–100 بين نصين بعد التطبيع — و«ال» في أول الكلمة مش فارقة («وحده» = «الوحدة»)."""
     na, nb = normalize(a), normalize(b)
     if not na or not nb:
         return 0.0
-    return fuzz.ratio(na, nb)
+    s = fuzz.ratio(na, nb)
+    if s < 100:
+        s = max(s, fuzz.ratio(_AL.sub(r"\1", na), _AL.sub(r"\1", nb)))
+    return s
 
 
 def matches(value, *candidates, threshold: int = THRESHOLD) -> bool:

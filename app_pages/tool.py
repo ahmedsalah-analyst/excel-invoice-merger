@@ -9,15 +9,16 @@ import streamlit as st
 
 from app_pages.common import (count, excel_bytes, fixed_values, hero, issues_bytes, page_setup, profiles, rtl,
                               run_merge, sample_paths, unpack_upload)
+from app_pages.model_ui import model_flow
 from invoice_merger.profile import ProfileError, load
 
 page_setup()
 hero("دمج فواتير Excel",
      "يقرأ كل ملفات وشيتات Excel في فولدر — فولدر لكل مشروع أو فرع، ملف لكل مقاول أو عميل، شيت لكل مستخلص أو فاتورة — "
      "ويستخرج البيانات الرئيسية والبنود، وينظّف الأرقام والتواريخ، ويخرج جدولاً واحداً جاهزاً للتحليل. "
-     "شكل الملفات بيتوصف في ملف إعدادات، فالأداة بتشتغل على أي شكل.")
+     "ولو ملفاتك بشكل تاني، اختار «من ملف نموذج» وعلّم على شيت واحد منها، والأداة تتعلّم الشكل.")
 
-CUSTOM = "ملف إعدادات خاص بيك (TOML)"
+MODEL = "من ملف نموذج (علّم على شيت من ملفاتك)"
 
 
 @st.cache_data(show_spinner=False)
@@ -47,16 +48,16 @@ def raw_sheet(path: str, sheet: str) -> pd.DataFrame:
 # ── 1) شكل الملفات ──
 st.markdown('<span class="step">1</span> **شكل الملفات**', unsafe_allow_html=True)
 built_in = profiles()
-choice = st.selectbox("شكل الملفات", list(built_in) + [CUSTOM], label_visibility="collapsed")
-spec = profile = None
-if choice == CUSTOM:
-    up_profile = st.file_uploader("ملف الإعدادات (.toml)", type=["toml"])
-    st.caption("ابدأ من نسخة من أي ملف جاهز (اختاره من القائمة ونزّله من «ملف الإعدادات») وعدّل الكلمات.")
-    if up_profile:
-        spec = up_profile.getvalue().decode("utf-8-sig")
+choice = st.selectbox("شكل الملفات", list(built_in) + [MODEL], label_visibility="collapsed")
+if choice == MODEL:
+    st.markdown('<div class="note">ارفع ملفاتك، واختار منها شيت واحد يبقى <b>النموذج</b>. الأداة هتطلّع منه '
+                'الخانات والجدول والإجماليات، وانت تعلّم على اللي محتاجه — والباقي بيتقري بنفس الشكل.</div>',
+                unsafe_allow_html=True)
+    spec, up_zip, up_ref = model_flow(2)
+    profile = load(spec)
+    source, merge_step = "ارفع ملفاتك", 4
 else:
     spec = built_in[choice]
-if spec:
     try:
         profile = load(spec)
     except ProfileError as e:
@@ -64,27 +65,24 @@ if spec:
         st.stop()
     st.markdown(f'<div class="note"><b>{profile.name}</b> — {profile.description}</div>', unsafe_allow_html=True)
     with st.expander("ملف الإعدادات (الكلمات اللي الأداة بتدوّر عليها)"):
-        text = Path(spec).read_text(encoding="utf-8") if choice != CUSTOM else spec
+        text = Path(spec).read_text(encoding="utf-8")
         st.code(text, language="toml")
-        st.download_button("⬇ تحميل ملف الإعدادات", text.encode("utf-8"),
-                           f"{Path(spec).stem if choice != CUSTOM else 'profile'}.toml", mime="text/plain")
-if profile is None:
-    st.info("ارفع ملف الإعدادات الأول.")
-    st.stop()
+        st.download_button("⬇ تحميل ملف الإعدادات", text.encode("utf-8"), f"{Path(spec).stem}.toml", mime="text/plain")
 
-# ── 2) المصدر ──
-st.markdown('<span class="step">2</span> **الملفات اللي هتتجمع**', unsafe_allow_html=True)
-sample_folder, sample_ref = sample_paths(profile)
-sources = (["البيانات التجريبية"] if sample_folder else []) + ["ارفع ملفاتك"]
-source = st.segmented_control("المصدر", sources, default=sources[0], label_visibility="collapsed")
-if source == "ارفع ملفاتك":
+    # ── 2) المصدر ──
+    st.markdown('<span class="step">2</span> **الملفات اللي هتتجمع**', unsafe_allow_html=True)
+    sample_folder, sample_ref = sample_paths(profile)
+    sources = (["البيانات التجريبية"] if sample_folder else []) + ["ارفع ملفاتك"]
+    source = st.segmented_control("المصدر", sources, default=sources[0], label_visibility="collapsed")
+    merge_step = 3
+if choice != MODEL and source == "ارفع ملفاتك":
     st.markdown('<div class="note">ارفع ملف <b>zip</b> فيه الفولدرات (جوّه كل فولدر ملفات Excel)، ومعاه الملف '
                 'المرجعي لو عايز الربط بالكود. الملفات بتتعالج في الذاكرة وبتتمسح بعد الدمج.</div>',
                 unsafe_allow_html=True)
     c1, c2 = st.columns(2)
     up_zip = c1.file_uploader("الفولدرات (zip)", type=["zip"])
     up_ref = c2.file_uploader("الملف المرجعي (اختياري)", type=["xlsx"])
-else:
+elif choice != MODEL:
     tree = folder_tree(str(sample_folder))
     files = sum(len(v) for v in tree.values())
     sheets = sum(n for v in tree.values() for _, n in v)
@@ -96,8 +94,8 @@ else:
             st.markdown(f"📁 **{folder}** — {len(items)} ملف")
             st.caption("  ·  ".join(f"{name.replace('.xlsx', '')} ({n} شيت)" for name, n in items))
 
-# ── 3) الدمج ──
-st.markdown('<span class="step">3</span> **الدمج**', unsafe_allow_html=True)
+# ── الدمج ──
+st.markdown(f'<span class="step">{merge_step}</span> **الدمج**', unsafe_allow_html=True)
 if st.button("اجمع الملفات في جدول واحد", type="primary", width="stretch"):
     tmp = None
     try:
@@ -126,7 +124,7 @@ items, issues, stats, label = st.session_state["result"]
 kinds = Counter(issues["النوع"])
 
 # ── 4) النتيجة ──
-st.markdown(f'<span class="step">4</span> **النتيجة** — {label}', unsafe_allow_html=True)
+st.markdown(f'<span class="step">{merge_step + 1}</span> **النتيجة** — {label}', unsafe_allow_html=True)
 k = st.columns(6)
 k[0].metric("فولدرات", count(stats.get("projects", 0)))
 k[1].metric("ملفات", count(stats.get("files", 0)))

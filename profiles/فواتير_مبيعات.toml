@@ -49,3 +49,9 @@ key_column = ["كود العميل"]
 name_column = ["اسم العميل"]
 by_name = "customer"
 column = "اسم العميل (من ملف العملاء)"
+
+# فحوصات: رقم الفاتورة المتكرر، والإجمالي اللي مش بيساوي مجموع قيم الأصناف
+[checks]
+doc_no = "invoice_no"
+total = "subtotal"
+line_total = "total"
