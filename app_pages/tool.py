@@ -7,8 +7,8 @@ import openpyxl
 import pandas as pd
 import streamlit as st
 
-from app_pages.common import (count, excel_bytes, hero, issues_bytes, page_setup, profiles, rtl, run_merge,
-                              sample_paths, unpack_upload)
+from app_pages.common import (count, excel_bytes, fixed_values, hero, issues_bytes, page_setup, profiles, rtl,
+                              run_merge, sample_paths, unpack_upload)
 from invoice_merger.profile import ProfileError, load
 
 page_setup()
@@ -132,7 +132,8 @@ k[0].metric("فولدرات", count(stats.get("projects", 0)))
 k[1].metric("ملفات", count(stats.get("files", 0)))
 k[2].metric("شيتات", count(stats.get("sheets", 0)))
 k[3].metric("سطور", count(stats.get("items", 0)))
-k[4].metric("اتصلّح / اتخطّى", f"{kinds.get('اتصلّح', 0)} / {kinds.get('اتخطّى', 0)}")
+k[4].metric("قيم اتصلّحت / شيتات اتخطّت", f"{count(fixed_values(issues))} / {count(kinds.get('اتخطّى', 0))}",
+            help="نفس أرقام صفحة «جودة البيانات»: عدد القيم اللي اتصلّحت، وعدد الشيتات اللي اتخطّت.")
 k[5].metric("الوقت", f"{stats.get('seconds', 0)} ث")
 
 if st.session_state.get("raw_root") and len(items):

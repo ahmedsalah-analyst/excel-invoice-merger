@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import io
+import re
 import shutil
 import tempfile
 import time
@@ -113,6 +114,20 @@ def sample_result(spec: str = DEFAULT_SPEC):
     res = merge_folder(folder, ref, p)
     res.stats["profile_spec"] = spec
     return res.items, res.issues, res.stats
+
+
+def fixed_values(issues: pd.DataFrame) -> int:
+    """عدد القيم اللي اتصلّحت — كل سطر «اتصلّح» في التقرير بيبقى لشيت واحد وآخره «× العدد»."""
+    fixes = issues[issues["النوع"] == "اتصلّح"]["التفاصيل"]
+    return sum(int(m.group(1)) if m else 1 for m in (re.search(r"× (\d+)$", t) for t in fixes))
+
+
+def profile_of(stats: dict) -> Profile:
+    """ملف الإعدادات اللي الدمج ده اتعمل بيه (جاهز أو خاص بالمستخدم)."""
+    try:
+        return load(stats.get("profile_spec") or DEFAULT_SPEC)
+    except Exception:  # noqa: BLE001 — لو حاجة غريبة نرجع للمستخلصات
+        return load(DEFAULT_SPEC)
 
 
 def current():
