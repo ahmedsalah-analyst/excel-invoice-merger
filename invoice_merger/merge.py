@@ -143,6 +143,8 @@ def merge_folder(root, reference_file=None, profile=None, progress=None) -> Merg
             reference, _ = load_reference(reference_file, p.link["sheet"], p.link["key_column"], p.link["name_column"])
         columns = p.output_columns()
     issues, records = _Issues(), []
+    names = _field_names(p)
+    seen_docs = {}
     stats = collections.Counter()
     folders = set()
     files = list(iter_workbooks(root))
@@ -168,6 +170,9 @@ def merge_folder(root, reference_file=None, profile=None, progress=None) -> Merg
                 stats["sheets"] += 1
                 for kind, n in collections.Counter(f for _, f in res.fixes).items():
                     issues.add(FIXED, place, f"{kind} × {n}")
+                for key, problem, row in res.problems:
+                    issues.add(CHECK, f"{place} (صف {row})" if row else place, f"«{names.get(key, key)}»: {problem}")
+                _run_checks(res, p, place, seen_docs, issues)
                 if p.postprocess == "certificates":
                     records.extend(_certificate_rows(res, folder, place, reference, activities, issues, folders))
                 else:
@@ -185,6 +190,42 @@ def merge_folder(root, reference_file=None, profile=None, progress=None) -> Merg
     if p.postprocess == "certificates":
         stats["contractors"] = int(items["كود المقاول"].nunique()) if len(items) else 0
     return MergeResult(items=items, issues=issues.frame(), stats=stats)
+
+
+# ── الفحوصات ([checks] في ملف الإعدادات) ─────────────────────────────────
+def _field_names(p: Profile) -> dict:
+    """{مفتاح الخانة: الاسم اللي المستخدم يفهمه} — لتقرير المشاكل."""
+    out = {}
+    for fields in (p.header, p.columns, p.footer):
+        out.update({k: f.column or f.labels[0] for k, f in fields.items()})
+    for k, t in p.triples.items():
+        out.update({f"{k}_{part}": t.columns.get(part) or f"{t.labels[0]} ({part})" for part in t.parts})
+    return out
+
+
+def _run_checks(res, p: Profile, place, seen_docs, issues):
+    doc_key = p.checks.get("doc_no")
+    if doc_key:
+        no = res.header.get(doc_key)
+        if no not in (None, ""):
+            if no in seen_docs:
+                issues.add(CHECK, place, f"رقم المستند «{no}» متكرر — موجود كمان في «{seen_docs[no]}»")
+            else:
+                seen_docs[no] = place
+    total_key, line_key = p.checks.get("total"), p.checks.get("line_total")
+    if total_key and line_key and res.items:
+        def value(k):
+            return res.header.get(k) if k in p.header else res.footer.get(k)
+        written = value(total_key)
+        values = [it.get(line_key) for it in res.items if it.get(line_key) is not None]
+        values += [v for v in map(value, p.checks.get("plus", ())) if v is not None]     # زي الضريبة
+        if written is not None and values:
+            got = sum(values)
+            whole = float(written).is_integer()          # إجمالي مكتوب من غير قروش ← البنود متقرّبة هي كمان
+            allowed = 0.5 * (len(values) + 1) if whole else 0.05 + 0.01 * len(values)   # فرق التقريب بس
+            if abs(got - written) > allowed:
+                issues.add(CHECK, place, f"الإجمالي المكتوب {written:,.2f} مش بيساوي مجموع البنود{' + الضريبة' if p.checks.get('plus') else ''} {got:,.2f} "
+                                         f"(الفرق {written - got:,.2f})")
 
 
 # ── أي شكل: الأعمدة اللي ملف الإعدادات سمّاها ────────────────────────────
